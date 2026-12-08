@@ -31,6 +31,8 @@ export interface FetchedResponse {
   url: string;
   status: number;
   contentType: string;
+  /** Seconds from a Retry-After header, when there was one. */
+  retryAfter?: number;
   text(): Promise<string>;
   bytes(): Promise<Uint8Array>;
 }
@@ -41,6 +43,8 @@ export interface FetchOptions {
   signal?: AbortSignal;
   /** Return non-2xx responses instead of throwing. */
   allowErrorStatus?: boolean;
+  /** Browser build: skip the direct attempt and go through the CORS proxy. */
+  forceProxy?: boolean;
 }
 
 const BROWSER_UA =
@@ -91,10 +95,12 @@ function withTimeout(opts: FetchOptions): { signal: AbortSignal; done: () => voi
 }
 
 function wrap(res: Response, finalUrl: string): FetchedResponse {
+  const ra = Number(res.headers.get("retry-after"));
   return {
     url: finalUrl,
     status: res.status,
     contentType: res.headers.get("content-type") ?? "",
+    retryAfter: Number.isFinite(ra) && ra > 0 ? ra : undefined,
     text: () => res.text(),
     bytes: async () => new Uint8Array(await res.arrayBuffer()),
   };
@@ -107,7 +113,50 @@ function check(res: FetchedResponse, url: string, opts: FetchOptions): FetchedRe
   return res;
 }
 
+/** Hosts that answered "slow down", and until when to leave them alone. */
+const hostPause = new Map<string, number>();
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new NetError("cancelled", "aborted"));
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(t);
+        reject(new NetError("cancelled", "aborted"));
+      },
+      { once: true },
+    );
+  });
+}
+
+/**
+ * Fetches a URL from wherever this build is allowed to. Sites that rate-limit
+ * (Substack answers 429 after a burst) are waited out: every request to that
+ * host pauses, then the request is repeated, up to four times.
+ */
 export async function netFetch(url: string, opts: FetchOptions = {}): Promise<FetchedResponse> {
+  let host = "";
+  try {
+    host = new URL(url).host;
+  } catch {
+    /* fetchOnce reports it */
+  }
+  for (let attempt = 0; ; attempt++) {
+    const until = hostPause.get(host) ?? 0;
+    if (until > Date.now()) await sleep(until - Date.now() + Math.random() * 400, opts.signal);
+    const res = await fetchOnce(url, { ...opts, allowErrorStatus: true });
+    if ((res.status === 429 || res.status === 503) && attempt < 4) {
+      const wait = Math.min(60, res.retryAfter ?? 4 * 2 ** attempt) * 1000;
+      hostPause.set(host, Math.max(hostPause.get(host) ?? 0, Date.now() + wait));
+      continue;
+    }
+    return check(res, url, opts);
+  }
+}
+
+async function fetchOnce(url: string, opts: FetchOptions = {}): Promise<FetchedResponse> {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -140,7 +189,7 @@ export async function netFetch(url: string, opts: FetchOptions = {}): Promise<Fe
   const host = parsed.host;
   const proxy = loadSettings().proxyUrl.trim();
 
-  if (!needsProxy.has(host) || !proxy) {
+  if ((!needsProxy.has(host) && !opts.forceProxy) || !proxy) {
     const t = withTimeout(opts);
     try {
       const res = await fetch(parsed.toString(), {

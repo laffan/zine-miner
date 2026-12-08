@@ -5,7 +5,7 @@
  * layout needs before it can place it.
  */
 import { getImage, putImage, type StoredImage } from "../platform/db";
-import { netFetch } from "../platform/net";
+import { NetError, netFetch, proxyConfigured } from "../platform/net";
 
 /** Longest side kept. ~2000px is 300dpi across a 6.5in column. */
 const MAX_PX = 2000;
@@ -24,11 +24,16 @@ export async function collectImage(url: string, signal?: AbortSignal): Promise<S
 }
 
 async function download(url: string, signal?: AbortSignal): Promise<StoredImage | null> {
-  const res = await netFetch(url, {
-    accept: "image/jpeg,image/png,image/webp,image/gif,image/*;q=0.8",
-    timeoutMs: 45_000,
-    signal,
-  });
+  const opts = { accept: "image/jpeg,image/png,image/webp,image/gif,image/*;q=0.8", timeoutMs: 45_000, signal };
+  let res;
+  try {
+    res = await netFetch(url, opts);
+  } catch (e) {
+    // Some image hosts refuse browsers they don't like (hotlink rules, bot
+    // filters) while answering a plain server request; the proxy is one.
+    if (!(e instanceof NetError && e.kind === "http" && proxyConfigured())) throw e;
+    res = await netFetch(url, { ...opts, forceProxy: true });
+  }
   const raw = await res.bytes();
   const img = await normalize(raw, res.contentType);
   if (!img) return null;

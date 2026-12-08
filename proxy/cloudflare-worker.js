@@ -28,7 +28,7 @@ export default {
       "Access-Control-Allow-Origin": allowOrigin,
       "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
       "Access-Control-Allow-Headers": "Accept, Content-Type",
-      "Access-Control-Expose-Headers": "X-Final-Url, Content-Type",
+      "Access-Control-Expose-Headers": "X-Final-Url, Content-Type, Retry-After",
       "Vary": "Origin",
     };
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -60,6 +60,8 @@ export default {
     const headers = new Headers(cors);
     const type = upstream.headers.get("Content-Type");
     if (type) headers.set("Content-Type", type);
+    const retryAfter = upstream.headers.get("Retry-After");
+    if (retryAfter) headers.set("Retry-After", retryAfter);
     headers.set("X-Final-Url", upstream.url);
     return new Response(upstream.body, { status: upstream.status, headers });
   },

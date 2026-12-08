@@ -13,6 +13,7 @@ import { newId } from "./platform/env";
 import { log, errorMessage } from "./log";
 import type { Candidate } from "./discover/candidate";
 import { runDiscovery, type DiscoverySink } from "./discover/agent";
+import { collectDirect } from "./discover/direct";
 import { normalizeUrl, titleFromUrl, withScheme } from "./discover/urls";
 import { extractPost } from "./extract/extract";
 
@@ -403,7 +404,9 @@ export const useStore = create<State>((set, get) => {
         setPlatform: (platform) => patchSource(sourceId, { platform }),
         setName: (name) => {
           const src = source(sourceId);
-          if (src && src.name === hostLabel(src.url)) patchSource(sourceId, { name: name.slice(0, 80) });
+          // "Blog Name | Author | Substack" → "Blog Name"
+          const clean = name.split(/\s+[|·–—]\s+/)[0].trim() || name;
+          if (src && src.name === hostLabel(src.url)) patchSource(sourceId, { name: clean.slice(0, 80) });
         },
         setContentSelector: (sel) => patchSource(sourceId, { contentSelector: sel }),
         testExtract: async (url, selector) => {
@@ -428,14 +431,17 @@ export const useStore = create<State>((set, get) => {
       };
 
       try {
-        const res = await runDiscovery(
-          get().settings,
-          { url: s.url, instructions: s.instructions, existingCount: s.postIds.length },
-          sink,
-          controller.signal,
-        );
+        const useAgent = !!get().settings.apiKey.trim();
+        const res = useAgent
+          ? await runDiscovery(
+              get().settings,
+              { url: s.url, instructions: s.instructions, existingCount: s.postIds.length },
+              sink,
+              controller.signal,
+            )
+          : await collectDirect(s.url, sink, controller.signal);
         if (get().project?.id !== projectId) return;
-        log.info("agent", `done in ${res.turns} turns — ${res.inputTokens.toLocaleString()} input / ${res.outputTokens.toLocaleString()} output tokens`);
+        if (useAgent) log.info("agent", `done in ${res.turns} turns — ${res.inputTokens.toLocaleString()} input / ${res.outputTokens.toLocaleString()} output tokens`);
         patchSource(sourceId, { status: "idle", agentSummary: res.summary, lastDiscoveredAt: Date.now() });
         setJob(sourceId, null);
         // Straight on to extraction: that's the point of having found them.
