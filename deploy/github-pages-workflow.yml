@@ -1,0 +1,44 @@
+name: Build and deploy web app to GitHub Pages
+
+# OPTIONAL. The repository already carries a built copy of the web app in
+# `docs/`, which GitHub Pages can serve directly (see the README). Use this
+# workflow instead if you'd rather have every push rebuilt automatically:
+# copy it to `.github/workflows/pages.yml`, then set Settings → Pages →
+# Source "Deploy from a branch" → Branch `gh-pages` / `(root)`.
+# The site then lives at https://<owner>.github.io/<repo>/.
+
+on:
+  push:
+    branches: [main, master, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type check and build
+        run: npm run build:pages
+
+      - name: Publish to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./docs
+          publish_branch: gh-pages
+          force_orphan: true
