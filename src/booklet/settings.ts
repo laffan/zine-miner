@@ -57,6 +57,8 @@ export interface BookletSettings {
   /** First-line indent in ems; applied to paragraphs that follow a paragraph. */
   indent: number;
   textAlign: "left" | "justify";
+  /** Break long words at line ends (English patterns). */
+  hyphenate: boolean;
   /** Post title size as a multiple of the body size. */
   titleScale: number;
   /** Section heading size (h2) as a multiple of the body size; smaller levels step down. */
@@ -103,6 +105,7 @@ export const DEFAULT_BOOKLET: BookletSettings = {
   paragraphSpacing: 0.55,
   indent: 0,
   textAlign: "justify",
+  hyphenate: true,
   titleScale: 2,
   headingScale: 1.3,
   inkColor: "#1a1a1a",
