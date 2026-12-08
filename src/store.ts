@@ -372,7 +372,7 @@ export const useStore = create<State>((set, get) => {
       const s = source(sourceId);
       if (!s || get().jobs[sourceId]) return;
       const controller = new AbortController();
-      setJob(sourceId, { kind: "discover", controller, progress: "Starting the agent…" });
+      setJob(sourceId, { kind: "discover", controller, progress: get().settings.apiKey.trim() ? "Starting the agent…" : "Looking at the site…" });
       patchSource(sourceId, { status: "discovering", error: undefined });
       const projectId = get().project!.id;
 

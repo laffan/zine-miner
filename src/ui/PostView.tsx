@@ -10,6 +10,16 @@ import { getContent, getImage } from "../platform/db";
 import { storedImageUrl } from "../extract/images";
 import type { Post, PostContent, Source } from "../types";
 import { Icon } from "./icons";
+import { openExternal } from "../platform/env";
+
+/** Links inside a post open outside the app instead of replacing it. */
+function followLink(e: React.MouseEvent) {
+  const a = (e.target as HTMLElement).closest("a[href]");
+  if (!a) return;
+  e.preventDefault();
+  const href = a.getAttribute("href") ?? "";
+  if (/^https?:/i.test(href)) void openExternal(href);
+}
 
 const VIA_LABEL: Record<string, string> = {
   api: "platform API",
@@ -225,7 +235,16 @@ function PostDetail({ post, source }: { post: Post; source?: Source }) {
           {post.paywalled && <span className="tag warn">paywalled — the text may stop early</span>}
         </div>
         <div className="post-actions">
-          <a className="btn small" href={post.url} target="_blank" rel="noreferrer">
+          <a
+            className="btn small"
+            href={post.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              e.preventDefault();
+              void openExternal(post.url);
+            }}
+          >
             <Icon.external /> Original
           </a>
           <button className="btn small" onClick={reextract} disabled={post.status === "fetching"}>
@@ -250,7 +269,7 @@ function PostDetail({ post, source }: { post: Post; source?: Source }) {
             <section className="pane html-pane" aria-label="HTML">
               <div className="pane-label">HTML</div>
               {html ? (
-                <article className="article" dangerouslySetInnerHTML={{ __html: html }} />
+                <article className="article" onClick={followLink} dangerouslySetInnerHTML={{ __html: html }} />
               ) : (
                 <p className="muted pad">No HTML yet.</p>
               )}

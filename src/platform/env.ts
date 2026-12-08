@@ -16,3 +16,13 @@ export const isIOS: boolean =
 export function newId(): string {
   return crypto.randomUUID();
 }
+
+/** Opens a web page outside the app: the system browser in Tauri, a new tab on the web. */
+export async function openExternal(url: string): Promise<void> {
+  if (isTauri) {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
