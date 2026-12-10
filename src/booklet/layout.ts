@@ -298,7 +298,7 @@ function styleKey(bold?: boolean, italic?: boolean): StyleKey {
   return bold ? (italic ? "boldItalic" : "bold") : italic ? "italic" : "regular";
 }
 
-function formatDate(iso?: string): string {
+export function formatDate(iso?: string): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";

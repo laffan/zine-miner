@@ -7,13 +7,14 @@
  *    full-text feed),
  * 2. Substack's per-post API,
  * 3. the post's page, cut down to the article (selector or Readability),
- * 4. in the web build with no proxy, Claude's server-side web fetch (text only).
+ * 4. in the web build with no proxy and Claude as the provider, Claude's
+ *    server-side web fetch (text only).
  */
 import { marked } from "marked";
 import type { Post, PostContent, Source, ContentVia } from "../types";
-import type { AppSettings } from "../platform/appSettings";
 import { canReadAnySite, fetchText, NetError } from "../platform/net";
 import { fetchViaClaude } from "../ai/claude";
+import { claudeFetchAvailable, type AppSettings } from "../platform/appSettings";
 import { fetchSubstackPost } from "../discover/substack";
 import { cleanArticleHtml } from "./clean";
 import { extractArticle } from "./article";
@@ -68,7 +69,7 @@ async function rawArticle(
     log.info("extract", `${post.url}: ${art.textLength.toLocaleString()} chars from ${art.container}`);
     return { html: art.html, via: "page", baseUrl: res.url, title: art.title, author: art.author, date: art.date };
   } catch (e) {
-    if (!(e instanceof NetError && e.kind === "cors") || canReadAnySite() || !settings.apiKey) throw e;
+    if (!(e instanceof NetError && e.kind === "cors") || canReadAnySite() || !claudeFetchAvailable(settings)) throw e;
     log.warn("extract", `Browser can't read ${post.url}; fetching its text through Claude (pictures are lost this way)`);
     const got = await fetchViaClaude(settings, post.url, signal);
     const md = got.text.trim();

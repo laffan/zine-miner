@@ -19,7 +19,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useStore } from "../store";
 import type { Post, Source } from "../types";
 import { Icon } from "./icons";
-import { canReadAnySite } from "../platform/net";
+import { aiReady } from "../platform/appSettings";
 
 const PLATFORM_LABEL: Record<string, string> = {
   substack: "Substack",
@@ -82,9 +82,6 @@ export function Sidebar() {
         </button>
       </div>
       {adding && <AddSource onDone={() => setAdding(false)} />}
-      {project.sources.length === 0 && !adding && (
-        <p className="muted pad">Add a blog or Substack to start collecting its posts.</p>
-      )}
       <div className="source-list">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={project.sources.map((s) => `s:${s.id}`)} strategy={verticalListSortingStrategy}>
@@ -101,9 +98,7 @@ export function Sidebar() {
 function AddSource({ onDone }: { onDone: () => void }) {
   const addSource = useStore((s) => s.addSource);
   const discover = useStore((s) => s.discover);
-  const hasKey = useStore((s) => !!s.settings.apiKey.trim());
-  const hasProxy = useStore((s) => !!s.settings.proxyUrl.trim());
-  const setUi = useStore((s) => s.setUi);
+  const hasAI = useStore((s) => aiReady(s.settings));
   const [url, setUrl] = useState("");
   const [instructions, setInstructions] = useState("");
   const [error, setError] = useState("");
@@ -112,7 +107,7 @@ function AddSource({ onDone }: { onDone: () => void }) {
     e.preventDefault();
     const id = addSource(url, instructions);
     if (!id) {
-      setError("That doesn't look like a web address.");
+      setError("Invalid address");
       return;
     }
     setUrl("");
@@ -129,38 +124,14 @@ function AddSource({ onDone }: { onDone: () => void }) {
         inputMode="url"
         autoCapitalize="off"
         autoCorrect="off"
-        placeholder="example.substack.com or blog address"
+        placeholder="example.substack.com"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         required
         autoFocus
       />
-      <textarea
-        rows={2}
-        placeholder="Optional instructions for the agent — “only 2023”, “skip podcast episodes”, “the 20 most recent”…"
-        value={instructions}
-        onChange={(e) => setInstructions(e.target.value)}
-        disabled={!hasKey}
-      />
+      {hasAI && <textarea rows={2} placeholder="Instructions" aria-label="Instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} />}
       {error && <div className="error small">{error}</div>}
-      {!hasKey && (
-        <div className="hint small">
-          Without an API key, posts are collected from the site's archive API or feed only.{" "}
-          <button type="button" className="link" onClick={() => setUi({ settingsOpen: true })}>
-            Add a key
-          </button>{" "}
-          to let the agent find them anywhere and follow your instructions.
-        </div>
-      )}
-      {!canReadAnySite() && !hasProxy && (
-        <div className="hint small warn">
-          In the browser, most sites can't be read without a CORS proxy.{" "}
-          <button type="button" className="link" onClick={() => setUi({ settingsOpen: true })}>
-            Set one up
-          </button>
-          {hasKey ? " — or the agent will fall back to reading text through Claude (no pictures)." : "."}
-        </div>
-      )}
       <div className="row">
         <button className="btn primary" type="submit">
           Find posts
@@ -222,13 +193,11 @@ function SourceBlock({ source, posts }: { source: Source; posts: Record<string, 
       {editing && <SourceEditor source={source} onClose={() => setEditing(false)} />}
       {open && (
         <div ref={setDropRef} className="post-list">
-          {source.agentSummary && <p className="summary small muted">{source.agentSummary}</p>}
           <SortableContext items={list.map((p) => `p:${p.id}`)} strategy={verticalListSortingStrategy}>
             {list.map((p) => (
               <PostRow key={p.id} post={p} />
             ))}
           </SortableContext>
-          {!list.length && !job && <p className="muted small pad-x">No posts yet.</p>}
           <AddPost sourceId={source.id} />
         </div>
       )}
@@ -264,7 +233,7 @@ function SourceMenu({ source, onClose, onEdit }: { source: Source; onClose: () =
           disabled={running || !source.postIds.length}
           onClick={act(() => {
             const edited = source.postIds.filter((id) => posts[id]?.edited).length;
-            if (edited && !confirm(`${edited} post(s) were edited by hand. Download everything again and lose those edits?`)) return;
+            if (edited && !confirm(`Discard edits to ${edited} post${edited === 1 ? "" : "s"}?`)) return;
             void st.extract(source.id, { force: true });
           })}
         >
@@ -280,7 +249,7 @@ function SourceMenu({ source, onClose, onEdit }: { source: Source; onClose: () =
           role="menuitem"
           className="danger"
           onClick={act(() => {
-            if (confirm(`Remove ${source.name} and its ${source.postIds.length} posts?`)) void st.removeSource(source.id);
+            if (confirm(`Remove ${source.name} (${source.postIds.length} posts)?`)) void st.removeSource(source.id);
           })}
         >
           Remove source
@@ -313,12 +282,12 @@ function SourceEditor({ source, onClose }: { source: Source; onClose: () => void
         <input value={source.url} readOnly />
       </label>
       <label>
-        Instructions for the agent
+        Instructions
         <textarea rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
       </label>
       <label>
-        Article selector <span className="muted">(CSS, when the text comes out wrong)</span>
-        <input value={selector} placeholder="e.g. article .entry-content" onChange={(e) => setSelector(e.target.value)} autoCapitalize="off" />
+        Article selector
+        <input value={selector} placeholder="CSS" onChange={(e) => setSelector(e.target.value)} autoCapitalize="off" spellCheck={false} />
       </label>
       <div className="row">
         <button className="btn primary" type="submit">
@@ -333,7 +302,7 @@ function SourceEditor({ source, onClose }: { source: Source; onClose: () => void
 }
 
 const STATUS_LABEL: Record<Post["status"], string> = {
-  pending: "Waiting to download",
+  pending: "Pending",
   fetching: "Downloading…",
   ready: "Ready",
   error: "Failed",
@@ -355,7 +324,7 @@ function PostRow({ post }: { post: Post }) {
         <span className="name">{post.title || post.url}</span>
         {post.date && <span className="meta">{post.date.slice(0, 10)}</span>}
       </button>
-      <button className="icon-btn subtle" aria-label={`Remove ${post.title}`} title="Remove from the booklet" onClick={() => void removePosts([post.id])}>
+      <button className="icon-btn subtle" aria-label={`Remove ${post.title}`} title="Remove" onClick={() => void removePosts([post.id])}>
         <Icon.close />
       </button>
     </div>
@@ -370,7 +339,7 @@ function AddPost({ sourceId }: { sourceId: string }) {
   if (!open) {
     return (
       <button className="add-post link small" onClick={() => setOpen(true)}>
-        + Add a post by URL
+        + Add post
       </button>
     );
   }
@@ -380,7 +349,7 @@ function AddPost({ sourceId }: { sourceId: string }) {
       onSubmit={(e) => {
         e.preventDefault();
         const id = addPostByUrl(sourceId, url);
-        if (!id) setUi({ notice: "That post is already in the list, or the address isn't valid." });
+        if (!id) setUi({ notice: "Already listed, or invalid address" });
         setUrl("");
         setOpen(false);
       }}

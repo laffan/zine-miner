@@ -8,7 +8,7 @@ import { create } from "zustand";
 import type { Platform, Post, PostContent, Project, Source } from "./types";
 import { DEFAULT_BOOKLET, withDefaults, type BookletSettings } from "./booklet/settings";
 import * as db from "./platform/db";
-import { loadSettings, saveSettings, type AppSettings } from "./platform/appSettings";
+import { aiReady, loadSettings, saveSettings, type AppSettings } from "./platform/appSettings";
 import { newId } from "./platform/env";
 import { log, errorMessage } from "./log";
 import type { Candidate } from "./discover/candidate";
@@ -372,7 +372,7 @@ export const useStore = create<State>((set, get) => {
       const s = source(sourceId);
       if (!s || get().jobs[sourceId]) return;
       const controller = new AbortController();
-      setJob(sourceId, { kind: "discover", controller, progress: get().settings.apiKey.trim() ? "Starting the agent…" : "Looking at the site…" });
+      setJob(sourceId, { kind: "discover", controller, progress: "Looking at the site…" });
       patchSource(sourceId, { status: "discovering", error: undefined });
       const projectId = get().project!.id;
 
@@ -431,7 +431,7 @@ export const useStore = create<State>((set, get) => {
       };
 
       try {
-        const useAgent = !!get().settings.apiKey.trim();
+        const useAgent = aiReady(get().settings);
         const res = useAgent
           ? await runDiscovery(
               get().settings,

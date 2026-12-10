@@ -96,9 +96,9 @@ function Pick<T extends string>({ label, value, options, onChange }: { label: st
   );
 }
 
-function Check({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="check" title={hint}>
+    <label className="check">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
@@ -110,7 +110,7 @@ function FontPick({ label, value, fonts, onChange, filter }: { label: string; va
     ["Serif", BUNDLED_FONTS.filter((f) => f.category === "serif")],
     ["Sans", BUNDLED_FONTS.filter((f) => f.category === "sans")],
     ["Monospace", BUNDLED_FONTS.filter((f) => f.category === "mono")],
-    ["Display (one style)", BUNDLED_FONTS.filter((f) => f.category === "display")],
+    ["Display", BUNDLED_FONTS.filter((f) => f.category === "display")],
   ];
   return (
     <label className="field">
@@ -166,9 +166,9 @@ export function StylePanel({ onClose }: { onClose: () => void }) {
       const f: StoredFont = { id: newId(), name, bytes };
       await putFont(f);
       setFonts(await listFonts());
-      setUi({ notice: `Added ${name}. Pick it in any font menu.` });
+      setUi({ notice: `Added ${name}` });
     } catch (e) {
-      setUi({ notice: `That file couldn't be read as a font (${errorMessage(e)}). Use a .ttf or .otf file.` });
+      setUi({ notice: `Not a font file: ${errorMessage(e)}` });
     }
   };
 
@@ -224,7 +224,7 @@ export function StylePanel({ onClose }: { onClose: () => void }) {
             <Length label="Outside" pt={s.margins.outer} unit={unit} onChange={margin("outer")} />
           </div>
           <Pick label="Page numbers" value={s.pageNumbers} options={[["outer", "Outside corner"], ["center", "Centered"], ["none", "None"]]} onChange={set("pageNumbers")} />
-          <Check label="Running heads" checked={s.runningHeads} onChange={set("runningHeads")} hint="Booklet title on left pages, post title on right pages" />
+          <Check label="Running heads" checked={s.runningHeads} onChange={set("runningHeads")} />
         </Section>
 
         <Section title="Type">
@@ -250,7 +250,7 @@ export function StylePanel({ onClose }: { onClose: () => void }) {
             <input type="color" value={s.inkColor} onChange={(e) => update({ inkColor: e.target.value })} />
           </label>
           <label className="btn small file-btn">
-            Add a font file…
+            Add font…
             <input
               type="file"
               accept=".ttf,.otf,font/ttf,font/otf"
@@ -290,15 +290,15 @@ export function StylePanel({ onClose }: { onClose: () => void }) {
 
         <Section title="Contents">
           <Check label="Table of contents" checked={s.contents} onChange={set("contents")} />
-          <Check label="Bylines (author, date)" checked={s.bylines} onChange={set("bylines")} />
-          <Check label="A title page for each source" checked={s.sourceDividers} onChange={set("sourceDividers")} />
+          <Check label="Bylines" checked={s.bylines} onChange={set("bylines")} />
+          <Check label="Source title pages" checked={s.sourceDividers} onChange={set("sourceDividers")} />
           <Pick
-            label="Each post starts"
+            label="Posts start"
             value={s.postStart}
             options={[
               ["newPage", "On a new page"],
               ["recto", "On a right-hand page"],
-              ["continue", "Straight after the last"],
+              ["continue", "Run on"],
             ]}
             onChange={set("postStart")}
           />
@@ -309,8 +309,8 @@ export function StylePanel({ onClose }: { onClose: () => void }) {
             label="Layout"
             value={s.imposition}
             options={[
-              ["saddle", "Saddle stitch (fold and staple)"],
-              ["none", "Pages in reading order"],
+              ["saddle", "Saddle stitch"],
+              ["none", "Reading order"],
             ]}
             onChange={set("imposition")}
           />
@@ -326,7 +326,7 @@ export function StylePanel({ onClose }: { onClose: () => void }) {
                 suffix={s.pagesPerSignature ? "" : "all"}
                 onChange={(v) => update({ pagesPerSignature: Math.max(0, Math.round(v / 4) * 4) })}
               />
-              <Check label="Several spreads per sheet when they fit" checked={s.fillSheet} onChange={set("fillSheet")} />
+              <Check label="Multiple spreads per sheet" checked={s.fillSheet} onChange={set("fillSheet")} />
               <Check label="Fold marks" checked={s.foldMarks} onChange={set("foldMarks")} />
               <Check label="Crop marks" checked={s.cropMarks} onChange={set("cropMarks")} />
             </>

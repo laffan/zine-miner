@@ -1,7 +1,7 @@
 /**
  * Saddle-stitch imposition: which booklet page goes where on which side of
  * which printed sheet. Pure arithmetic, no drawing — the PDF writer and the
- * export dialog's instructions both read the plan.
+ * export dialog both read the plan.
  *
  * A signature of `s` pages starting at page `b` (0-based) is made of s/4
  * folded sheets nested inside each other. Sheet k (outermost first) carries
@@ -76,7 +76,9 @@ export interface PrintPlan {
   foldedSheets: number;
   paperSheets: number;
   signatures: number[];
-  instructions: string[];
+  /** Saddle stitch: the sheet's orientation, and the edge a duplex printer flips on. */
+  landscape: boolean;
+  flipEdge: "short" | "long" | null;
 }
 
 interface Fit {
@@ -149,10 +151,8 @@ export function planPrint(pageCount: number, pageW: number, pageH: number, s: Bo
       foldedSheets: 0,
       paperSheets: pageCount,
       signatures: [],
-      instructions: [
-        "Pages are in reading order, one per PDF page, at the booklet's trim size.",
-        "Use this for a print shop or for reading on screen; choose “Saddle stitch” to print and fold it yourself.",
-      ],
+      landscape: pageW > pageH,
+      flipEdge: null,
     };
   }
 
@@ -182,23 +182,6 @@ export function planPrint(pageCount: number, pageW: number, pageH: number, s: Bo
     sides.push({ sheet: p + 1, side: "back", slots: back });
   }
 
-  const edge = fit.landscape ? "short" : "long";
-  const instructions = [
-    `Print double-sided on ${paper.label} (${fit.landscape ? "landscape" : "portrait"}), flipping on the ${edge} edge, at 100% / actual size.`,
-  ];
-  if (fit.scale < 0.999) {
-    instructions.push(`The pages don't fit the paper at full size, so they're printed at ${Math.round(fit.scale * 100)}%.`);
-  }
-  if (n > 1) {
-    instructions.push(
-      `Each side holds ${n} spreads. Cut the printed stack along the marks, then put the piles under one another: top-left pile first, then the next, in reading order.`,
-    );
-  }
-  instructions.push(
-    signatures.length > 1
-      ? `Fold each group of ${signatures.map((x) => x / 4).join(" / ")} sheets separately, keeping them in order, then stack the groups and staple or sew each through its fold.`
-      : `Keep the sheets in order (sheet 1 outermost), fold the stack in half and staple through the fold.`,
-  );
   return {
     mode: "saddle",
     sheetW: fit.sheetW,
@@ -212,6 +195,7 @@ export function planPrint(pageCount: number, pageW: number, pageH: number, s: Bo
     foldedSheets: sheets.length,
     paperSheets,
     signatures,
-    instructions,
+    landscape: fit.landscape,
+    flipEdge: fit.landscape ? "short" : "long",
   };
 }

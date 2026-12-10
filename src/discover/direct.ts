@@ -41,15 +41,11 @@ export async function collectDirect(url: string, sink: DiscoverySink, signal: Ab
     res = r;
   }
   if (!res) {
-    throw new Error(
-      "This site has no feed or archive API the app can read on its own. Add an Anthropic API key in Settings so the agent can find the posts, or add them by URL.",
-    );
+    throw new Error("No feed or archive API found");
   }
   const total = sink.listPosts().length;
-  const partial = label === "Feed";
   const summary = [
     `${label}: ${res.posts.length} posts found; the list holds ${total}.`,
-    partial ? "A feed usually holds only the latest posts — with an API key the agent can look for the rest of the archive." : "",
     res.note,
   ]
     .filter(Boolean)

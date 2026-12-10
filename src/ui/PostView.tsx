@@ -25,7 +25,7 @@ const VIA_LABEL: Record<string, string> = {
   api: "platform API",
   feed: "feed",
   page: "the post's page",
-  claude: "Claude web fetch (text only)",
+  claude: "web fetch",
   manual: "added by hand",
 };
 
@@ -36,32 +36,7 @@ export function PostView() {
   const post = postId ? project.posts[postId] : undefined;
   if (post) return <PostDetail key={post.id} post={post} source={project.sources.find((s) => s.id === post.sourceId)} />;
   const source = project.sources.find((s) => s.id === sourceId);
-  return source ? <SourceOverview source={source} /> : <Welcome />;
-}
-
-function Welcome() {
-  const project = useStore((s) => s.project)!;
-  return (
-    <div className="empty-state">
-      <h1>Zine Miner</h1>
-      <p>Turn the posts of a blog or Substack into a booklet you can print and fold.</p>
-      <ol>
-        <li>
-          <strong>Add a source</strong> in the list on the left. The agent finds its posts; each one is then downloaded and converted to Markdown, pictures included.
-        </li>
-        <li>
-          <strong>Check and arrange</strong> the posts: open one to compare the original HTML with its Markdown, drag to reorder, × to leave one out.
-        </li>
-        <li>
-          <strong>Booklet</strong> (top) shows the pages; change paper, type and layout there.
-        </li>
-        <li>
-          <strong>Export</strong> makes the PDF — imposed for saddle stitching, or in reading order.
-        </li>
-      </ol>
-      {project.sources.length > 0 && <p className="muted">Pick a post on the left to see it here.</p>}
-    </div>
-  );
+  return source ? <SourceOverview source={source} /> : <div className="empty-state" />;
 }
 
 function SourceOverview({ source }: { source: Source }) {
@@ -98,17 +73,8 @@ function SourceOverview({ source }: { source: Source }) {
           <dd>{words.toLocaleString()}</dd>
         </div>
       </dl>
-      {source.agentSummary && (
-        <blockquote className="agent-summary">
-          <strong>What the agent found</strong>
-          <p>{source.agentSummary}</p>
-        </blockquote>
-      )}
-      {source.instructions && (
-        <p>
-          <span className="muted">Instructions:</span> {source.instructions}
-        </p>
-      )}
+      {source.agentSummary && <blockquote className="agent-summary">{source.agentSummary}</blockquote>}
+      {source.instructions && <p className="muted">“{source.instructions}”</p>}
       {source.error && <p className="error">{source.error}</p>}
       <div className="row">
         <button className="btn primary" disabled={!!job} onClick={() => void discover(source.id)}>
@@ -205,7 +171,7 @@ function PostDetail({ post, source }: { post: Post; source?: Source }) {
   const html = useLocalImages(cleanHtml, version);
 
   const reextract = () => {
-    if (post.edited && !confirm("This post's Markdown was edited by hand. Download it again and lose the edits?")) return;
+    if (post.edited && !confirm("Discard your edits to this post?")) return;
     void extract(post.sourceId, { postIds: [post.id] });
   };
 
@@ -232,7 +198,7 @@ function PostDetail({ post, source }: { post: Post; source?: Source }) {
         <div className="post-meta small muted">
           {meta.join(" · ")}
           {post.edited && <span className="tag">edited</span>}
-          {post.paywalled && <span className="tag warn">paywalled — the text may stop early</span>}
+          {post.paywalled && <span className="tag warn">paywalled</span>}
         </div>
         <div className="post-actions">
           <a
@@ -256,23 +222,18 @@ function PostDetail({ post, source }: { post: Post; source?: Source }) {
           <span className="spacer" />
           {postView !== "html" && <span className={`save-state small ${saved}`}>{saved === "saved" ? "Saved" : saved === "saving" ? "Saving…" : "Editing"}</span>}
         </div>
-        {post.status === "error" && <p className="error small">Download failed: {post.error}</p>}
-        {(post.status === "pending" || post.status === "fetching") && (
-          <p className="small muted">{post.status === "fetching" ? "Downloading…" : "Waiting to be downloaded."}</p>
-        )}
+        {post.status === "error" && <p className="error small">{post.error}</p>}
       </header>
       {content === undefined ? (
-        <div className="muted pad">Loading…</div>
+        <div className="pad">
+          <span className="spinner" aria-label="Loading" />
+        </div>
       ) : (
         <div className={`panes ${postView}`}>
           {postView !== "markdown" && (
             <section className="pane html-pane" aria-label="HTML">
               <div className="pane-label">HTML</div>
-              {html ? (
-                <article className="article" onClick={followLink} dangerouslySetInnerHTML={{ __html: html }} />
-              ) : (
-                <p className="muted pad">No HTML yet.</p>
-              )}
+              {html && <article className="article" onClick={followLink} dangerouslySetInnerHTML={{ __html: html }} />}
             </section>
           )}
           {postView !== "html" && (
@@ -283,7 +244,6 @@ function PostDetail({ post, source }: { post: Post; source?: Source }) {
                 value={md}
                 spellCheck={false}
                 onChange={(e) => onEdit(e.target.value)}
-                placeholder={post.status === "ready" ? "" : "The Markdown appears here once the post is downloaded."}
               />
             </section>
           )}

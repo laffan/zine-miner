@@ -1,6 +1,7 @@
 /**
- * Gathers what a booklet needs from storage — the ready posts in order, their
- * Markdown, the pictures that downloaded, the typefaces — and lays it out.
+ * Gathers what an export needs from storage — the ready posts in order, their
+ * Markdown, the pictures that downloaded — and, for the booklet, the
+ * typefaces and the page layout.
  */
 import type { Project } from "../types";
 import { getContents, getImage, type StoredImage } from "../platform/db";
@@ -17,7 +18,17 @@ export interface PreparedBooklet {
   postCount: number;
 }
 
-export async function prepareBooklet(project: Project): Promise<PreparedBooklet> {
+export interface ProjectContent {
+  settings: BookletSettings;
+  title: string;
+  sections: BookletSection[];
+  /** Downloaded pictures the posts use (none when pictures are left out). */
+  images: Map<string, StoredImage>;
+  postCount: number;
+}
+
+/** The ready posts in list order, with their Markdown and pictures — what every export is made from. */
+export async function gatherContent(project: Project): Promise<ProjectContent> {
   const settings = withDefaults(project.booklet);
   const ids: string[] = [];
   for (const s of project.sources) {
@@ -53,9 +64,13 @@ export async function prepareBooklet(project: Project): Promise<PreparedBooklet>
       }),
     );
   }
-
-  const fonts = await prepareFontBook([settings.bodyFont, settings.headingFont, settings.monoFont]);
   const title = settings.title.trim() || project.name;
+  return { settings, title, sections, images, postCount: sections.reduce((a, s) => a + s.entries.length, 0) };
+}
+
+export async function prepareBooklet(project: Project): Promise<PreparedBooklet> {
+  const { settings, title, sections, images, postCount } = await gatherContent(project);
+  const fonts = await prepareFontBook([settings.bodyFont, settings.headingFont, settings.monoFont]);
   const booklet = layoutBooklet({
     settings,
     fallbackTitle: project.name,
@@ -63,10 +78,10 @@ export async function prepareBooklet(project: Project): Promise<PreparedBooklet>
     images: new Map([...images].map(([u, i]) => [u, { width: i.width, height: i.height }])),
     fonts,
   });
-  return { booklet, settings, title, images, postCount: sections.reduce((a, s) => a + s.entries.length, 0) };
+  return { booklet, settings, title, images, postCount };
 }
 
-export function pdfFileName(title: string): string {
+export function exportFileName(title: string, ext: "pdf" | "epub"): string {
   const base = title
     .normalize("NFKD")
     .replace(/[^\w\s-]/g, "")
@@ -74,5 +89,5 @@ export function pdfFileName(title: string): string {
     .replace(/\s+/g, "-")
     .toLowerCase()
     .slice(0, 60);
-  return `${base || "booklet"}.pdf`;
+  return `${base || "booklet"}.${ext}`;
 }

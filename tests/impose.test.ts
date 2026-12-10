@@ -46,7 +46,7 @@ describe("print plan", () => {
     expect(plan.scale).toBe(1);
     expect(plan.rows * plan.cols).toBe(1);
     expect(plan.sides).toHaveLength(4);
-    expect(plan.instructions[0]).toMatch(/short edge/);
+    expect(plan.flipEdge).toBe("short");
   });
 
   it("stacks two quarter-letter spreads on portrait letter, cut-and-stack order", () => {
@@ -60,7 +60,7 @@ describe("print plan", () => {
       [15, 0],
       [11, 4],
     ]);
-    expect(plan.instructions[0]).toMatch(/long edge/);
+    expect(plan.flipEdge).toBe("long");
   });
 
   it("mirrors columns on the back", () => {

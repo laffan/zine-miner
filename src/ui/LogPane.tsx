@@ -30,7 +30,6 @@ export function LogPane() {
         </button>
       </div>
       <div className="logpane-list" ref={box}>
-        {entries.length === 0 && <div className="muted pad">Nothing yet. Agent turns, fetches and errors show up here.</div>}
         {entries.map((e) => (
           <div key={e.id} className={`log-line ${e.level}`}>
             <time>{new Date(e.at).toLocaleTimeString()}</time>

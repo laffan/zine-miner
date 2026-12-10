@@ -40,7 +40,7 @@ export function ProjectDrawer() {
                   aria-label={`Delete ${p.name}`}
                   title="Delete project"
                   onClick={() => {
-                    if (confirm(`Delete “${p.name}” and everything collected for it? This can't be undone.`)) void deleteProject(p.id);
+                    if (confirm(`Delete “${p.name}”?`)) void deleteProject(p.id);
                   }}
                 >
                   <Icon.close />
@@ -49,7 +49,6 @@ export function ProjectDrawer() {
             );
           })}
         </ul>
-        <p className="drawer-foot muted">Projects are stored on this device only.</p>
       </aside>
     </>
   );

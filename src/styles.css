@@ -376,13 +376,6 @@ h3 {
   color: var(--ink);
   font-size: 15px;
 }
-.add-source textarea:disabled {
-  background: var(--paper);
-  color: var(--muted);
-}
-.hint {
-  color: var(--muted);
-}
 
 .source {
   margin-bottom: 8px;
@@ -471,9 +464,6 @@ h3 {
   border-top: 1px solid var(--line);
   padding: 4px 0 6px;
   min-height: 28px;
-}
-.summary {
-  margin: 4px 12px 6px;
 }
 .post-row {
   display: flex;
@@ -583,16 +573,6 @@ h3 {
   padding: 40px 28px;
   overflow-y: auto;
 }
-.empty-state h1 {
-  font-size: 30px;
-  margin: 0 0 8px;
-}
-.empty-state ol {
-  padding-left: 20px;
-}
-.empty-state li {
-  margin: 10px 0;
-}
 .overview h1 {
   margin: 0;
 }
@@ -619,9 +599,6 @@ h3 {
   border-left: 3px solid var(--accent);
   background: var(--card);
   border-radius: 0 var(--radius) var(--radius) 0;
-}
-.agent-summary p {
-  margin: 4px 0 0;
 }
 
 .post-detail {
@@ -1060,10 +1037,6 @@ h3 {
   font-size: 12px;
   color: var(--muted);
 }
-.drawer-foot {
-  font-size: 12px;
-  margin: 0;
-}
 
 .modal-scrim {
   display: grid;
@@ -1083,6 +1056,7 @@ h3 {
 .modal-head {
   display: flex;
   align-items: center;
+  gap: 12px;
   justify-content: space-between;
   padding: 12px 12px 8px 20px;
   border-bottom: 1px solid var(--line);
@@ -1125,9 +1099,8 @@ h3 {
 .form .row input {
   flex: 1;
 }
-.form small {
-  font-size: 12.5px;
-  line-height: 1.45;
+.form .segmented {
+  align-self: flex-start;
 }
 code {
   font-family: ui-monospace, Menlo, monospace;
@@ -1147,8 +1120,23 @@ code {
   width: 100%;
   accent-color: var(--accent);
 }
-.instructions li {
-  margin: 6px 0;
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 12px 0 16px;
+}
+.facts > div {
+  display: contents;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+}
+.modal-body > .check {
+  margin-bottom: 12px;
 }
 
 .logpane {

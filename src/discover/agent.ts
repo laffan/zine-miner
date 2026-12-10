@@ -1,5 +1,6 @@
 /**
- * The post-finding agent. Claude runs a tool loop over this device's network
+ * The post-finding agent. The model (Claude or GPT, per Settings) runs a tool
+ * loop over this device's network
  * (so it works the same in the app and, with a proxy, on GitHub Pages):
  * it sizes up the site, picks the collector that reaches the whole archive,
  * falls back to reading archive pages and following pagination, trims the list
@@ -7,10 +8,9 @@
  * text will come out whole. It never writes a word of any post — the list it
  * builds holds addresses and titles, and extraction is done by code.
  */
-import type Anthropic from "@anthropic-ai/sdk";
 import type { AppSettings } from "../platform/appSettings";
 import { canReadAnySite } from "../platform/net";
-import { claudeClient, describeApiError, modelExtras } from "../ai/claude";
+import { openSession, type ToolResult, type ToolSpec } from "../ai/session";
 import { log, errorMessage } from "../log";
 import type { Platform } from "../types";
 import type { Candidate } from "./candidate";
@@ -76,21 +76,21 @@ function num(input: Input, key: string): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-const TOOLS: Anthropic.Beta.BetaTool[] = [
+const TOOLS: ToolSpec[] = [
   {
     name: "probe_site",
     description: "Size up a site: platform (substack, wordpress, ghost, blogger, …), feeds, sitemaps, and which post APIs answer. Call this first.",
-    input_schema: { type: "object", properties: { url: { type: "string", description: "The site or any page on it." } }, required: ["url"] },
+    parameters: { type: "object", properties: { url: { type: "string", description: "The site or any page on it." } }, required: ["url"] },
   },
   {
     name: "read_page",
     description: "Fetch a page and return its title, pagination hints, headings and links (same-site first, each tagged [heading]/[article]/[nav] by where it sits), plus a short text excerpt. JSON, XML and feeds are returned raw (truncated).",
-    input_schema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+    parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
   },
   {
     name: "collect_substack",
     description: "Collect every post from a Substack publication's archive API (with full text). Adds them to the list and returns counts, date range and a sample.",
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         base_url: { type: "string", description: "Publication origin, e.g. https://example.substack.com or its custom domain." },
@@ -102,7 +102,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "collect_wordpress",
     description: "Collect posts through a WordPress REST API root (with full text). Adds them to the list.",
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         rest_root: { type: "string", description: "e.g. https://example.com/wp-json/ (from probe_site)." },
@@ -114,7 +114,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "collect_feed",
     description: "Collect the items of an RSS or Atom feed. pages > 1 follows WordPress (?paged=) and Blogger (start-index) paging. Adds them to the list.",
-    input_schema: {
+    parameters: {
       type: "object",
       properties: { feed_url: { type: "string" }, pages: { type: "integer", description: "How many feed pages to follow (default 1)." } },
       required: ["feed_url"],
@@ -123,7 +123,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "collect_sitemap",
     description: "Collect URLs from a sitemap (or sitemap index), filtered by regular expressions on the URL. Titles are guessed from URLs until extraction. Adds them to the list.",
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         sitemap_url: { type: "string" },
@@ -137,7 +137,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "add_posts",
     description: "Add posts you found by reading pages. Duplicates and posts the user removed earlier are skipped.",
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         posts: {
@@ -160,7 +160,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "remove_posts",
     description: "Remove posts from the list. All given criteria are combined with OR, except keep_latest which keeps only the N newest dated posts.",
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         urls: { type: "array", items: { type: "string" } },
@@ -175,7 +175,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "list_posts",
     description: "Show the current list: count, date range, and posts (index, date, title, url).",
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         offset: { type: "integer" },
@@ -187,7 +187,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "test_extract",
     description: "Run the app's extraction on one post and report the title, word count, picture count and the start of the Markdown — to check the article text comes out whole. Optionally try a CSS selector for the article body.",
-    input_schema: {
+    parameters: {
       type: "object",
       properties: { url: { type: "string" }, selector: { type: "string" } },
       required: ["url"],
@@ -196,12 +196,12 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "set_content_selector",
     description: "Save a CSS selector for this source's article body, used for every post extracted from pages. Pass an empty string to go back to automatic extraction.",
-    input_schema: { type: "object", properties: { selector: { type: "string" } }, required: ["selector"] },
+    parameters: { type: "object", properties: { selector: { type: "string" } }, required: ["selector"] },
   },
   {
     name: "finish",
     description: "End the run with a short summary for the user.",
-    input_schema: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
+    parameters: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
   },
 ];
 
@@ -359,11 +359,8 @@ export async function runDiscovery(
   sink: DiscoverySink,
   signal: AbortSignal,
 ): Promise<DiscoveryResult> {
-  const client = claudeClient(settings);
-  const serverFetch = !canReadAnySite();
-  const tools: Anthropic.Beta.BetaToolUnion[] = [...TOOLS];
-  if (serverFetch) tools.push({ type: "web_fetch_20260318", name: "web_fetch", max_uses: 20 });
-
+  // In a browser with no proxy, Claude can read blocked pages server-side; OpenAI has no equivalent tool.
+  const serverFetch = settings.provider === "anthropic" && !canReadAnySite();
   const intro = [
     `Source: ${source.url}`,
     `Instructions from the user: ${source.instructions.trim() || "none — collect every post."}`,
@@ -371,90 +368,54 @@ export async function runDiscovery(
       ? `The list already holds ${source.existingCount} posts from an earlier run; add what's missing and apply the instructions to the whole list.`
       : "The list is empty.",
   ].join("\n");
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: intro }];
+  const session = openSession(settings, { system: SYSTEM + (serverFetch ? WEB_FETCH_NOTE : ""), prompt: intro, tools: TOOLS, serverFetch });
   const result: DiscoveryResult = { summary: "", turns: 0, inputTokens: 0, outputTokens: 0 };
 
   for (let turn = 0; turn < settings.maxTurns; turn++) {
     if (signal.aborted) throw new Error("cancelled");
     result.turns = turn + 1;
-    sink.progress(`Agent turn ${turn + 1}…`);
+    sink.progress(`Turn ${turn + 1}…`);
     const started = performance.now();
-    let res: Anthropic.Beta.BetaMessage;
-    try {
-      res = await client.beta.messages.create(
-        {
-          model: settings.model,
-          max_tokens: 16000,
-          system: SYSTEM + (serverFetch ? WEB_FETCH_NOTE : ""),
-          tools,
-          messages,
-          cache_control: { type: "ephemeral" },
-          thinking: { type: "adaptive", display: "summarized" },
-          output_config: { effort: settings.effort },
-          ...modelExtras(settings.model),
-        },
-        { signal },
-      );
-    } catch (e) {
-      if (signal.aborted) throw new Error("cancelled");
-      throw new Error(describeApiError(e));
-    }
-    const u = res.usage;
-    result.inputTokens += (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
-    result.outputTokens += u.output_tokens ?? 0;
+    const res = await session.turn(signal);
+    result.inputTokens += res.usage.input;
+    result.outputTokens += res.usage.output;
     log.info(
       "agent",
-      `turn ${turn + 1}: ${((performance.now() - started) / 1000).toFixed(1)}s, ${u.input_tokens} in (+${u.cache_read_input_tokens ?? 0} cached), ${u.output_tokens} out, stop=${res.stop_reason}`,
+      `turn ${turn + 1}: ${((performance.now() - started) / 1000).toFixed(1)}s, ${res.usage.input} in (${res.usage.cached} cached), ${res.usage.output} out, ${res.stop}`,
     );
 
-    for (const block of res.content) {
-      if (block.type === "thinking" && block.thinking.trim()) log.agent("agent", block.thinking.trim().slice(0, 600));
-      if (block.type === "text" && block.text.trim()) log.agent("agent", block.text.trim());
-      if (block.type === "fallback") log.warn("agent", `${block.from.model} declined; continued on ${block.to.model}`);
-    }
-
-    if (res.stop_reason === "refusal") throw new Error("The model declined to continue with this source.");
-    if (res.stop_reason === "pause_turn") {
-      messages.push({ role: "assistant", content: res.content });
-      continue;
-    }
-    const calls = res.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
-    if (!calls.length) {
-      result.summary ||= res.content
-        .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
-        .map((b) => b.text)
-        .join("\n")
-        .trim();
-      if (res.stop_reason === "max_tokens") log.warn("agent", "the model ran out of output tokens");
+    if (res.stop === "refusal") throw new Error("The model declined to continue with this source.");
+    if (res.stop === "pause") continue;
+    if (!res.calls.length) {
+      result.summary ||= res.text;
+      if (res.stop === "max_tokens") log.warn("agent", "the model ran out of output tokens");
       return result;
     }
-    if (res.stop_reason === "max_tokens") throw new Error("The model's reply was cut off mid tool call; try again.");
+    if (res.stop === "max_tokens") throw new Error("The model's reply was cut off mid tool call; try again.");
 
-    messages.push({ role: "assistant", content: res.content });
-    const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+    const results: ToolResult[] = [];
     let finished = false;
-    for (const call of calls) {
-      const input = (call.input ?? {}) as Input;
+    for (const call of res.calls) {
       if (call.name === "finish") {
-        result.summary = typeof input.summary === "string" ? input.summary : "";
+        result.summary = typeof call.input.summary === "string" ? call.input.summary : "";
         finished = true;
-        results.push({ type: "tool_result", tool_use_id: call.id, content: "ok" });
+        results.push({ id: call.id, content: "ok" });
         continue;
       }
-      log.info("agent", `→ ${call.name} ${brief(input)}`);
+      log.info("agent", `→ ${call.name} ${brief(call.input)}`);
       try {
-        const out = await runTool(call.name, input, sink, signal);
-        results.push({ type: "tool_result", tool_use_id: call.id, content: truncate(out, 30_000) });
+        const out = await runTool(call.name, call.input, sink, signal);
+        results.push({ id: call.id, content: truncate(out, 30_000) });
       } catch (e) {
         if (signal.aborted) throw new Error("cancelled");
         const msg = errorMessage(e);
         log.warn("agent", `${call.name} failed: ${msg}`);
-        results.push({ type: "tool_result", tool_use_id: call.id, content: msg, is_error: true });
+        results.push({ id: call.id, content: msg, isError: true });
       }
     }
     if (finished) return result;
-    messages.push({ role: "user", content: results });
+    session.addResults(results);
   }
-  result.summary ||= `Stopped after ${settings.maxTurns} turns (the limit in Settings).`;
+  result.summary ||= `Stopped after ${settings.maxTurns} turns.`;
   return result;
 }

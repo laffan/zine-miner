@@ -71,7 +71,7 @@ export function BookletView() {
                 : ""}
             </span>
           ) : (
-            <span className="small muted">Laying out…</span>
+            <span className="spinner" aria-label="Laying out" />
           )}
           {busy && prepared && <span className="spinner" aria-label="Updating" />}
           <span className="spacer" />
@@ -91,10 +91,7 @@ export function BookletView() {
           </button>
         </div>
         <div className="preview-scroll" ref={scroller}>
-          {error && <p className="error pad">Couldn't lay out the booklet: {error}</p>}
-          {prepared && b && prepared.postCount === 0 && (
-            <p className="muted pad">No posts are ready yet. Once posts are downloaded they appear here, in the order of the list.</p>
-          )}
+          {error && <p className="error pad">{error}</p>}
           {prepared && b && (
             <BookletPreview
               booklet={b}

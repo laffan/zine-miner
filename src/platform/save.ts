@@ -1,5 +1,5 @@
 /**
- * Getting the finished PDF off the screen, on each platform in its own way:
+ * Getting a finished export (PDF or EPUB) off the screen, on each platform in its own way:
  * the system save panel in the app (falling back to the app's Documents
  * folder, which the Files app shows on iPad), the share sheet in mobile
  * Safari, and an ordinary download everywhere else.
@@ -11,18 +11,25 @@ export interface SaveOutcome {
   message: string;
 }
 
-export async function savePdf(bytes: Uint8Array, fileName: string): Promise<SaveOutcome> {
-  if (isTauri) return saveNative(bytes, fileName);
-  return saveInBrowser(bytes, fileName);
+export type FileKind = "pdf" | "epub";
+
+const KINDS: Record<FileKind, { name: string; mime: string }> = {
+  pdf: { name: "PDF", mime: "application/pdf" },
+  epub: { name: "EPUB", mime: "application/epub+zip" },
+};
+
+export async function saveFile(bytes: Uint8Array, fileName: string, kind: FileKind): Promise<SaveOutcome> {
+  if (isTauri) return saveNative(bytes, fileName, kind);
+  return saveInBrowser(bytes, fileName, kind);
 }
 
-async function saveNative(bytes: Uint8Array, fileName: string): Promise<SaveOutcome> {
+async function saveNative(bytes: Uint8Array, fileName: string, kind: FileKind): Promise<SaveOutcome> {
   const { save } = await import("@tauri-apps/plugin-dialog");
   const { writeFile, BaseDirectory } = await import("@tauri-apps/plugin-fs");
   try {
     const path = await save({
       defaultPath: fileName,
-      filters: [{ name: "PDF", extensions: ["pdf"] }],
+      filters: [{ name: KINDS[kind].name, extensions: [kind] }],
     });
     if (!path) return { saved: false, message: "Export cancelled." };
     await writeFile(path, bytes);
@@ -36,9 +43,10 @@ async function saveNative(bytes: Uint8Array, fileName: string): Promise<SaveOutc
   }
 }
 
-async function saveInBrowser(bytes: Uint8Array, fileName: string): Promise<SaveOutcome> {
-  const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
-  const file = new File([blob], fileName, { type: "application/pdf" });
+async function saveInBrowser(bytes: Uint8Array, fileName: string, kind: FileKind): Promise<SaveOutcome> {
+  const { mime } = KINDS[kind];
+  const blob = new Blob([bytes as BlobPart], { type: mime });
+  const file = new File([blob], fileName, { type: mime });
   if (isIOS && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: fileName });
@@ -57,9 +65,4 @@ async function saveInBrowser(bytes: Uint8Array, fileName: string): Promise<SaveO
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return { saved: true, message: `Downloaded ${fileName}` };
-}
-
-export function safeFileName(name: string, ext: string): string {
-  const base = name.trim().replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").slice(0, 80) || "booklet";
-  return `${base}.${ext}`;
 }

@@ -209,7 +209,7 @@ async function fetchOnce(url: string, opts: FetchOptions = {}): Promise<FetchedR
       needsProxy.add(host);
       if (!proxy) {
         throw new NetError(
-          `The browser blocked reading ${host} (cross-origin). Add a CORS proxy in Settings, or use the desktop / iPad app.`,
+          `${host} blocked cross-origin reading (no CORS proxy set)`,
           "cors",
         );
       }
@@ -231,7 +231,7 @@ async function fetchOnce(url: string, opts: FetchOptions = {}): Promise<FetchedR
     if (e instanceof NetError) throw e;
     const err = asNetError(e, opts);
     throw err.kind === "network"
-      ? new NetError(`The CORS proxy could not be reached for ${host}: ${err.message}`, "network")
+      ? new NetError(`CORS proxy unreachable for ${host}: ${err.message}`, "network")
       : err;
   } finally {
     t.done();

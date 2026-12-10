@@ -23,6 +23,7 @@ import type { Booklet, LaidPage } from "./layout";
 import { planPrint, type PrintPlan } from "./impose";
 import type { BookletSettings } from "./settings";
 import type { StoredImage } from "../platform/db";
+import { grayscale } from "./grayscale";
 
 export interface PdfOptions {
   settings: BookletSettings;
@@ -42,32 +43,6 @@ function color(hex: string): RGB {
   const n = parseInt(h.slice(0, 6), 16);
   if (!Number.isFinite(n)) return rgb(0.1, 0.1, 0.1);
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
-}
-
-/** A grayscale JPEG copy of a picture (for printers where colour turns muddy). */
-async function grayscale(img: StoredImage): Promise<{ bytes: Uint8Array; type: "image/jpeg" }> {
-  const bitmap = await createImageBitmap(new Blob([img.bytes as BlobPart], { type: img.type }));
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0);
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const d = data.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const y = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-      d[i] = d[i + 1] = d[i + 2] = y;
-    }
-    ctx.putImageData(data, 0, 0);
-    const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.88));
-    if (!blob) throw new Error("could not convert picture to grayscale");
-    return { bytes: new Uint8Array(await blob.arrayBuffer()), type: "image/jpeg" };
-  } finally {
-    bitmap.close();
-  }
 }
 
 class Painter {
